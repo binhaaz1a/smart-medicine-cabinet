@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Secrets / keys
+*.key
+*.pem
+*credentials*
+*secret*
+firebase_key.json
+
+# IDE
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
