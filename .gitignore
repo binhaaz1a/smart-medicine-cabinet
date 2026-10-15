@@ -23,3 +23,6 @@ config_local.h
 # OS
 .DS_Store
 Thumbs.db
+
+software/data/
+software/models/face_recognition_sface_2021dec.onnx

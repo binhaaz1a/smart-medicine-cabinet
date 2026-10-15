@@ -1,0 +1,33 @@
+# API giao tiếp - Tủ thuốc thông minh
+
+## Quy ước chung
+- Broker: <IP laptop>:1883, user: medcab (mật khẩu trao đổi riêng, KHÔNG ghi vào file này)
+- Tiền tố topic: medcab/<device_id>/ ; device_id = cabinet01
+- Mọi tin nhắn là JSON, mã hóa UTF-8
+- ts = Unix timestamp UTC (giây). Chỉ đổi sang giờ Việt Nam khi hiển thị
+- QoS 1 cho due, auth, event, cmd; QoS 0 cho vitals
+
+## Topic ESP32 -> Laptop
+| Topic | Nội dung | Ghi chú |
+|---|---|---|
+| status | {"online":true} | retained; online:false đặt bằng Last Will |
+| due | {"event_id","slot","med","due_ts","window_min"} | tới giờ uống thuốc |
+| event | {"event_id","type","ts"} | type: dispensed, missed, auth_timeout, button_override |
+| vitals | {"ts","hr","spo2","valid"} | valid=false nếu đo không ổn định |
+
+## Topic Laptop -> ESP32
+| Topic | Nội dung | Ghi chú |
+|---|---|---|
+| auth | {"event_id","result","score","ts"} | result: ok hoặc fail; ESP32 chỉ chấp nhận khi đang chờ đúng event_id |
+| cmd/schedule | {"version","items":[{"slot","time","days","med"}]} | retained; ESP32 lưu vào NVS |
+
+## Tham số thời gian (cần chốt)
+- Thời gian chờ xác thực khuôn mặt: ___ giây
+- Cửa sổ cấp thuốc (từ giờ hẹn): ___ phút
+- Số lần nhắc lại và khoảng cách: ___
+- Thời gian đo nhịp tim/SpO2: ___ giây
+
+## Quy tắc xử lý
+- Mỗi event_id chỉ cấp thuốc tối đa 1 lần
+- Hết cửa sổ cấp thuốc: ghi event "missed", khóa ngăn
+- Mất kết nối: ESP32 lưu sự kiện vào hàng đợi cục bộ, gửi bù khi có mạng lại
