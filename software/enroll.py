@@ -17,7 +17,7 @@ FRAME_W, FRAME_H = 640, 480
 # Ngưỡng chất lượng (có thể chỉnh sau khi thử)
 MIN_SCORE = 0.90     # độ tin cậy của YuNet
 MIN_FACE_W = 100     # chiều rộng khuôn mặt tối thiểu (pixel)
-MIN_SHARPNESS = 40.0 # độ nét (phương sai Laplacian); xem số hiển thị rồi chỉnh
+MIN_SHARPNESS = 35.0 # độ nét (phương sai Laplacian); xem số hiển thị rồi chỉnh
 MARGIN = 5           # mặt không được sát mép khung hình
 
 # Lưu ý: cv2.putText không hiển thị được chữ có dấu, nên nhãn viết không dấu
