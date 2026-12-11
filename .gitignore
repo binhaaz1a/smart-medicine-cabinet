@@ -27,6 +27,4 @@ Thumbs.db
 software/data/
 software/models/face_recognition_sface_2021dec.onnx
 
-# JDK & Build artifacts
 oracleJdk-27/
-.codex-presentation-build/

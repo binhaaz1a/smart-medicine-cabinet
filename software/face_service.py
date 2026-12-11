@@ -113,11 +113,10 @@ def verify(detector, recognizer, templates, timeout_s, show=False):
         cv2.destroyAllWindows()
 
         if result is None:
-        reason = "no_face" if frames == 0 else "timeout"
-        result = {"result": "fail", "reason": reason, "score": max(best, 0.0),
+            reason = "no_face" if frames == 0 else "timeout"
+            result = {"result": "fail", "reason": reason, "score": max(best, 0.0),
                   "user": None, "frames": frames}
     return result
-
 
 def log_auth(event_id, res, elapsed):
     AUTH_LOG.parent.mkdir(parents=True, exist_ok=True)
