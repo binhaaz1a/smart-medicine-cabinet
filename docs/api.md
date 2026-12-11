@@ -31,3 +31,10 @@
 - Mỗi event_id chỉ cấp thuốc tối đa 1 lần
 - Hết cửa sổ cấp thuốc: ghi event "missed", khóa ngăn
 - Mất kết nối: ESP32 lưu sự kiện vào hàng đợi cục bộ, gửi bù khi có mạng lại
+
+## 
+- auth có thêm: reason ("", timeout, camera) và user.
+- due có thêm trường tùy chọn auth_timeout_s (nếu không có thì mặc định 30 giây).
+- Topic mới medcab/<device_id>/svc/status (retained): {"online": true/false}, cho biết dịch vụ nhận diện còn chạy hay không. Firmware nên kiểm tra topic này để biết khi nào chuyển sang chế độ nút bấm dự phòng.
+- Bảng tham số: ngưỡng 0.40, quy tắc 3/5 khung hình, thời gian chờ mặc định 30 giây.
+- docs/api.md: reason nhận các giá trị "", no_face, timeout, camera.
