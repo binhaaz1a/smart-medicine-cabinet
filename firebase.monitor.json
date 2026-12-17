@@ -1,0 +1,9 @@
+{
+  "firestore": {"rules": "cloud/firestore.rules"},
+  "hosting": {
+    "public": "app/build/monitor",
+    "ignore": ["**/.*", "**/node_modules/**", "**/*.map"],
+    "headers": [{"source": "**", "headers": [{"key":"Cache-Control","value":"no-cache"}]}],
+    "rewrites": [{"source":"**", "destination":"/index.html"}]
+  }
+}

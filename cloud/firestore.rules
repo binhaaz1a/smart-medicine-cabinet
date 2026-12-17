@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function member(id) {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('cabinetId','') == id
+          || id in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('cabinetIds',[]));
+    }
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /subscriptions/{uid} {
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['subscription'])
+        && request.resource.data.subscription is string && request.resource.data.subscription.size() < 4096;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+    match /cabinets/{id} {
+      match /requests/schedule {
+        allow read: if member(id);
+        allow create, update: if member(id)
+          && id in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('editableCabinetIds',[])
+          && request.resource.data.keys().hasOnly(['items','base','uid','sent','state'])
+          && request.resource.data.uid == request.auth.uid && request.resource.data.sent == request.time
+          && request.resource.data.state == 'pending'
+          && request.resource.data.items is list && request.resource.data.items.size() in [1,2,3]
+          && request.resource.data.base == get(/databases/$(database)/documents/cabinets/$(id)).data.get('scheduleVersion',0)
+          && (!exists(/databases/$(database)/documents/cabinets/$(id)/requests/schedule) || resource.data.state in ['published','rejected','simulated']);
+      }
+      allow read: if member(id);
+      allow write: if false;
+      match /events/{event} { allow read: if member(id); allow write: if false; }
+      match /vitals/{vital} { allow read: if member(id); allow write: if false; }
+      match /commands/{command} { allow read, write: if false; }
+    }
+  }
+}

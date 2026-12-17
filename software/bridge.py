@@ -142,6 +142,14 @@ def handle_auth(data, retained):
 
 def handle_vitals(data, retained):
     hr, spo2, valid = data.get("hr"), data.get("spo2"), bool(data.get("valid", False))
+     # Số đo vô lý (SpO2 > 100, nhịp tim ngoài 30-220) coi như đo lỗi, không cảnh báo
+    try:
+        if hr is not None and not (30 <= float(hr) <= 220):
+            valid = False
+        if spo2 is not None and not (50 <= float(spo2) <= 100):
+            valid = False
+    except (TypeError, ValueError):
+        valid = False
     t = local_time(data.get("ts"))
     append_row(VITALS_CSV, ["time", "hr", "spo2", "valid"],
                [t.isoformat(timespec="seconds"), hr, spo2, valid])

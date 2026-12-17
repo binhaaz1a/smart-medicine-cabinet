@@ -38,3 +38,5 @@
 - Topic mới medcab/<device_id>/svc/status (retained): {"online": true/false}, cho biết dịch vụ nhận diện còn chạy hay không. Firmware nên kiểm tra topic này để biết khi nào chuyển sang chế độ nút bấm dự phòng.
 - Bảng tham số: ngưỡng 0.40, quy tắc 3/5 khung hình, thời gian chờ mặc định 30 giây.
 - docs/api.md: reason nhận các giá trị "", no_face, timeout, camera.
+## cmd/schedule
+{"version": 1796999999, "items": [{"slot":"sang","time":"08:00","days":"1234567","med":"Thuoc A"}]}
