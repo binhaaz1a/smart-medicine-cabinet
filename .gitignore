@@ -28,3 +28,12 @@ software/data/
 software/models/face_recognition_sface_2021dec.onnx
 
 oracleJdk-27/
+.firebase/
+firebase-debug*.log
+*.pem
+*.key
+*adminsdk*.json
+*.sqlite*
+*.p12
+*.pfx
+*.jks

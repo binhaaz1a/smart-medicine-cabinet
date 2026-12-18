@@ -21,7 +21,7 @@ String displayMed(String text) => text
 extension Care on _HomeState {
   bool get stale =>
       !demo &&
-      widget.cabinetId != 'demo02' &&
+      !isSimulation(widget.cabinetId) &&
       (statusAt == null || now.difference(statusAt!).inMinutes >= 5);
   String resultFor(Dose d) {
     if (!RegExp(r'^[0-9]{2}:[0-9]{2}$').hasMatch(d.time)) return 'Kiểm tra giờ';
@@ -115,7 +115,7 @@ extension Care on _HomeState {
                 'Trung tâm thông báo',
                 style: Theme.of(ctx).textTheme.titleLarge,
               ),
-              if (kIsWeb && !demo && widget.cabinetId != "demo02")
+              if (kIsWeb && !demo && !isSimulation(widget.cabinetId))
                 Wrap(
                   children: [
                     for (final b in [true, false])
@@ -252,7 +252,7 @@ extension Care on _HomeState {
               'title':
                   title +
                   ' · ' +
-                  (widget.cabinetId == 'demo02'
+                  (isSimulation(widget.cabinetId)
                       ? 'Mô phỏng'
                       : widget.cabinetId ?? 'Mẫu'),
               'rows': rows,

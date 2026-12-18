@@ -13,9 +13,9 @@ from pathlib import Path
 import firebase_admin
 from firebase_admin import firestore
 import paho.mqtt.client as mqtt
-from dotenv import load_dotenv
+from runtime_config import load_config
 
-load_dotenv(Path(__file__).parent / ".env")
+load_config()
 DEVICE = os.getenv("DEVICE_ID", "cabinet01")
 TOPIC = f"medcab/{DEVICE}"
 

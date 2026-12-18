@@ -1,3 +1,5 @@
+> Bản Flutter Web hiện tại dùng Python và Firestore. Xem [hướng dẫn bàn giao](../README.md) trước. Nội dung dưới đây mô tả các phiên bản cũ.
+
 # Tủ thuốc gia đình
 
 Bản Web dùng Firestore và Web Push qua laptop. Mỗi mã tủ đại diện cho một người. Không dùng chung một mã cho hai người vì bản tin sinh hiệu chưa có mã người đo.

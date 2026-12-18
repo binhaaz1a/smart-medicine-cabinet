@@ -1,11 +1,42 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
     function member(id) {
       return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('cabinetId','') == id
           || id in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('cabinetIds',[]));
+    }
+    function owner(id) {
+      return member(id) && id in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('ownedCabinetIds',[]);
+    }
+    match /familyRoster/{device} {
+      allow get: if owner(device);
+    }
+    match /familyTasks/{uid} {
+      function self() { return signedIn() && uid == request.auth.uid; }
+      function validJob() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['email','state','action','at','nonce','device','role','code','target','ticket','items','base'])
+          && d.email == request.auth.token.email && d.state == 'pending' && d.at == request.time
+          && d.nonce is string && d.nonce.size() <= 64
+          && d.ticket is string && d.ticket.size() <= 64
+          && d.target is string && d.target.size() <= 254
+          && d.device is string && d.device.size() <= 64
+          && d.code is string && d.code.size() <= 16 && (d.action=='simSave' || !d.keys().hasAny(['items','base'])) && d.role in ['view','edit']
+          && ((d.action in ['check','join'] && d.device == '' && d.code.matches('^[0-9]{6}$'))
+           || (d.action=='prepare' && d.device=='' && d.code=='')
+           || (d.action=='claim' && d.device.matches('^([a-zA-Z0-9_-]{1,64})$') && d.code.matches('^[A-Fa-f0-9]{16}$'))
+           || (d.action=='unlink' && member(d.device))
+           || (d.action=='simSave' && d.device.matches('^sim_[a-f0-9]{10}$') && member(d.device)
+               && d.device in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('editableCabinetIds',[])
+               && d.items is list && d.items.size() in [1,2,3] && d.base is int)
+           || (d.action in ['transfer','reset','invite','cancel','approve','deny','role','remove'] && d.code == '' && owner(d.device)));
+      }
+      allow get: if self();
+      allow create: if self() && validJob();
+      allow update: if self() && validJob() && request.time >= resource.data.at + duration.value(1,'s')
+        && (resource.data.state != 'pending' || request.time > resource.data.at + duration.value(90,'s'));
     }
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;

@@ -1,3 +1,5 @@
+> Bản Flutter Web hiện tại dùng Python và Firestore. Xem [hướng dẫn bàn giao](../README.md) trước. Nội dung dưới đây mô tả các phiên bản cũ.
+
 # Ứng dụng tủ thuốc thông minh
 
 ## Mở trên iPhone qua Wi-Fi

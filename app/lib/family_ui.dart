@@ -63,7 +63,7 @@ class _FamilyShellState extends State<FamilyShell> {
     final src = pref(photoKey(id));
     return CircleAvatar(
       radius: 20,
-      backgroundColor: id == 'demo02'
+      backgroundColor: isSimulation(id)
           ? const Color(0xffe8ddff)
           : const Color(0xffdbeaff),
       backgroundImage: src.isEmpty ? null : MemoryImage(base64Decode(src)),
@@ -111,7 +111,7 @@ class _FamilyShellState extends State<FamilyShell> {
                                 child: Text(
                                   name(id) +
                                       '\n' +
-                                      (id == 'demo02' ? 'Mô phỏng · ' : '') +
+                                      (isSimulation(id) ? 'Mô phỏng · ' : '') +
                                       [
                                         cabinetName(id),
                                         field(id, 'relation'),
@@ -190,7 +190,7 @@ class _FamilyShellState extends State<FamilyShell> {
                                 contentPadding: EdgeInsets.zero,
                                 title: Text(
                                   m['online'] == true
-                                      ? id != 'demo02' &&
+                                      ? !isSimulation(id) &&
                                                 (m['statusTime'] == null ||
                                                     DateTime.now()
                                                             .difference(
@@ -268,7 +268,7 @@ class _FamilyShellState extends State<FamilyShell> {
                     ),
                   ),
                   Text(
-                    (id == 'demo02' ? 'Mô phỏng · ' : '') + cabinetName(id),
+                    (isSimulation(id) ? 'Mô phỏng · ' : '') + cabinetName(id),
                     style: Theme.of(context).textTheme.bodySmall,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -336,7 +336,7 @@ extension Screens on _HomeState {
           ),
         ],
       ),
-      if (statusAt != null && widget.cabinetId != 'demo02')
+      if (statusAt != null && !isSimulation(widget.cabinetId))
         Text(
           'Trạng thái tủ cập nhật lúc ' + stamp(statusAt!),
           style: Theme.of(context).textTheme.bodySmall,
@@ -466,7 +466,7 @@ extension Screens on _HomeState {
           metric(false, latest),
         ],
       ),
-      if (widget.cabinetId == 'demo02')
+      if (isSimulation(widget.cabinetId))
         panel(
           ExpansionTile(
             tilePadding: EdgeInsets.zero,

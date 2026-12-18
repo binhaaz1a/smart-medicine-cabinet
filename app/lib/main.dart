@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'package:flutter/services.dart';
+
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -18,6 +21,9 @@ import 'models.dart';
 
 part 'family_ui.dart';
 part 'care.dart';
+part 'access.dart';
+part 'devices.dart';
+part 'member_page.dart';
 
 final appearance = ValueNotifier(
   ThemeMode.values.firstWhere(
@@ -31,6 +37,7 @@ Future<void> main() async {
   if (Backend.configured) {
     try {
       await Backend.initialize();
+      await FirebaseAuth.instance.setLanguageCode('vi');
     } catch (e) {
       error = e.toString();
     }
@@ -102,34 +109,131 @@ class CabinetApp extends StatelessWidget {
   );
 }
 
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
   @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  late final auth = FirebaseAuth.instance.authStateChanges();
+  @override
   Widget build(BuildContext context) => StreamBuilder<User?>(
-    stream: FirebaseAuth.instance.authStateChanges(),
+    stream: auth,
     builder: (context, snap) {
       if (snap.connectionState == ConnectionState.waiting)
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
       final user = snap.data;
       if (user == null) return const Login();
-      final backend = Backend();
+      return ProfileGate(key: ValueKey(user.uid), user: user);
+    },
+  );
+}
+
+class ProfileGate extends StatefulWidget {
+  final User user;
+  const ProfileGate({super.key, required this.user});
+  @override
+  State<ProfileGate> createState() => _ProfileGateState();
+}
+
+class _ProfileGateState extends State<ProfileGate> {
+  late Future<User> session = refresh();
+  bool retried = false;
+  late final String incoming = takeInvite();
+  bool opened = false;
+  int generation = 0;
+  Future<User> refresh() async {
+    final current = FirebaseAuth.instance.currentUser;
+    if (current == null || current.uid != widget.user.uid)
+      throw StateError('Session changed');
+    await current.reload().timeout(const Duration(seconds: 12));
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.uid != current.uid)
+      throw StateError('Session changed');
+    if (user.emailVerified) {
+      final result = await user
+          .getIdTokenResult(true)
+          .timeout(const Duration(seconds: 12));
+      if (result.claims?['email_verified'] != true)
+        throw StateError('Verification pending');
+    }
+    return user;
+  }
+
+  void retry() {
+    if (mounted)
+      setState(() {
+        generation++;
+        session = refresh();
+      });
+  }
+
+  Widget recovery(BuildContext context) => authPanel(
+    context,
+    Icons.sync_problem_outlined,
+    'Cần cập nhật phiên đăng nhập',
+    'Hãy kiểm tra Internet và thử lại. Nếu vẫn không đọc được quyền truy cập, đăng xuất rồi đăng nhập lại bằng email đã xác minh.',
+    [primary('Thử lại', retry), leave()],
+  );
+  @override
+  Widget build(BuildContext context) => FutureBuilder<User>(
+    future: session,
+    builder: (context, status) {
+      if (status.connectionState != ConnectionState.done)
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      if (status.hasError || !status.hasData) return recovery(context);
+      final user = status.data!;
+      if (!user.emailVerified)
+        return VerifyEmail(user: user, onVerified: retry);
       return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-        stream: backend.db.collection('users').doc(user.uid).snapshots(),
+        key: ValueKey(generation),
+        stream: FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .snapshots(),
         builder: (context, s) {
-          if (s.hasError)
-            return Scaffold(
-              body: Center(child: Text('Lỗi quyền truy cập: ${s.error}')),
-            );
+          if (s.hasError) {
+            if (!retried &&
+                s.error is FirebaseException &&
+                (s.error as FirebaseException).code == 'permission-denied') {
+              retried = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) retry();
+              });
+              return const Scaffold(
+                body: Center(child: CircularProgressIndicator()),
+              );
+            }
+            return recovery(context);
+          }
           if (s.connectionState == ConnectionState.waiting)
             return const Scaffold(
               body: Center(child: CircularProgressIndicator()),
             );
           final u = s.data?.data() ?? {};
-          final ids = {
-            if (u['cabinetId'] is String) u['cabinetId'] as String,
-            ...(u['cabinetIds'] as List? ?? []).whereType<String>(),
-          }.toList();
-          if (ids.isEmpty) return const PairPage();
+          final ids =
+              {
+                    if (u['cabinetId'] is String) u['cabinetId'] as String,
+                    ...(u['cabinetIds'] as List? ?? []).whereType<String>(),
+                  }
+                  .where((id) => RegExp(r'^[a-zA-Z0-9_-]{1,64}$').hasMatch(id))
+                  .toList();
+          if (ids.isEmpty) {
+            opened = true;
+            return JoinPage(waiting: u['waitingInvite'], initial: incoming);
+          }
+          if (incoming.isNotEmpty && !opened) {
+            opened = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted)
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => JoinPage(extra: true, initial: incoming),
+                  ),
+                );
+            });
+          }
           return FamilyShell(
             key: ValueKey(user.uid),
             uid: user.uid,
@@ -139,184 +243,6 @@ class AuthGate extends StatelessWidget {
         },
       );
     },
-  );
-}
-
-class Login extends StatefulWidget {
-  const Login({super.key});
-  @override
-  State<Login> createState() => _LoginState();
-}
-
-class _LoginState extends State<Login> {
-  final email = TextEditingController(), password = TextEditingController();
-  bool register = false, busy = false;
-  String? error;
-  Future<void> submit() async {
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    try {
-      if (register) {
-        await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: email.text.trim(),
-          password: password.text,
-        );
-      } else {
-        await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: email.text.trim(),
-          password: password.text,
-        );
-      }
-    } on FirebaseAuthException catch (e) {
-      if (mounted)
-        setState(() => error = 'Không thể đăng nhập hoặc đăng ký (${e.code}).');
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  void dispose() {
-    email.dispose();
-    password.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Icon(
-                Icons.medication_outlined,
-                size: 68,
-                color: Colors.blue,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                register ? 'Tạo tài khoản' : 'Đăng nhập',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 24),
-              TextField(
-                controller: email,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(labelText: 'Email'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: password,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Mật khẩu'),
-              ),
-              if (error != null)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Text(
-                    error!,
-                    style: const TextStyle(color: Colors.red),
-                  ),
-                ),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: busy ? null : submit,
-                child: Text(register ? 'Đăng ký' : 'Đăng nhập'),
-              ),
-              TextButton(
-                onPressed: busy
-                    ? null
-                    : () => setState(() {
-                        register = !register;
-                        error = null;
-                      }),
-                child: Text(register ? 'Đã có tài khoản' : 'Tạo tài khoản mới'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class PairPage extends StatefulWidget {
-  const PairPage({super.key});
-  @override
-  State<PairPage> createState() => _PairPageState();
-}
-
-class _PairPageState extends State<PairPage> {
-  final code = TextEditingController();
-  String? error;
-  bool busy = false;
-  Future<void> pair() async {
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    try {
-      await Backend().pair(code.text.trim());
-    } catch (_) {
-      if (mounted)
-        setState(
-          () => error = 'Mã không hợp lệ hoặc chưa kết nối được máy chủ.',
-        );
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  void dispose() {
-    code.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Liên kết tủ'),
-      actions: [
-        IconButton(
-          onPressed: () => FirebaseAuth.instance.signOut(),
-          icon: const Icon(Icons.logout),
-        ),
-      ],
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        if (Backend.monitorOnly) ...[
-          const Text(
-            'Tài khoản đang chờ liên kết với tủ. Hãy cung cấp mã tài khoản bên dưới cho người quản lý tủ.',
-          ),
-          const SizedBox(height: 16),
-          SelectableText(FirebaseAuth.instance.currentUser?.uid ?? ''),
-        ] else ...[
-          const Text('Nhập mã liên kết do quản trị viên cung cấp.'),
-          const SizedBox(height: 16),
-          TextField(
-            controller: code,
-            decoration: const InputDecoration(labelText: 'Mã liên kết'),
-          ),
-          if (error != null)
-            Text(error!, style: const TextStyle(color: Colors.red)),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: busy ? null : pair,
-            child: const Text('Liên kết'),
-          ),
-        ],
-      ],
-    ),
   );
 }
 
@@ -506,8 +432,20 @@ class _HomeState extends State<Home> {
       stream: eventStream,
       builder: (_, e) {
         if (e.hasError)
-          return const Scaffold(
-            body: Center(child: Text('Không tải được nhật ký.')),
+          return authPanel(
+            context,
+            Icons.sync_problem,
+            'Chưa tải được nhật ký',
+            'Hãy kiểm tra mạng và quyền truy cập tủ.',
+            [
+              primary(
+                'Thử lại',
+                () => context
+                    .findAncestorStateOfType<_ProfileGateState>()
+                    ?.retry(),
+              ),
+              leave(),
+            ],
           );
         if (!e.hasData)
           return const Scaffold(
@@ -540,6 +478,26 @@ class _HomeState extends State<Home> {
             icon: const Icon(Icons.more_horiz),
             tooltip: 'Tuỳ chọn',
             onSelected: (v) async {
+              if (v == 'device') {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => DevicePage(widget.cabinetId!),
+                  ),
+                );
+                return;
+              }
+              if (v == 'family' || v == 'link') {
+                final id = widget.cabinetId!;
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => v == 'link'
+                        ? const JoinPage(extra: true)
+                        : MemberPage(device: id),
+                  ),
+                );
+                return;
+              }
               if (v == 'out') {
                 if (kIsWeb) {
                   try {
@@ -553,6 +511,21 @@ class _HomeState extends State<Home> {
               save('theme', v);
             },
             itemBuilder: (_) => [
+              if (!demo) ...[
+                const PopupMenuItem(
+                  value: 'device',
+                  child: Text('Thiết bị và quyền sở hữu'),
+                ),
+                const PopupMenuItem(
+                  value: 'family',
+                  child: Text('Quản lý thành viên'),
+                ),
+                const PopupMenuItem(
+                  value: 'link',
+                  child: Text('Liên kết thêm tủ'),
+                ),
+                const PopupMenuDivider(),
+              ],
               for (final m in ThemeMode.values)
                 CheckedPopupMenuItem(
                   value: m.name,
@@ -682,7 +655,7 @@ class _HomeState extends State<Home> {
   Widget list(List<Widget> children) => ListView(
     padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
     children: [
-      if (demo || widget.cabinetId == 'demo02')
+      if (demo || isSimulation(widget.cabinetId))
         Row(
           children: [
             Icon(
@@ -700,7 +673,7 @@ class _HomeState extends State<Home> {
             ),
           ],
         ),
-      if (demo || widget.cabinetId == 'demo02') const SizedBox(height: 10),
+      if (demo || isSimulation(widget.cabinetId)) const SizedBox(height: 10),
       if (foregroundAlert != null)
         Card(
           child: ListTile(
@@ -946,7 +919,7 @@ class _HomeState extends State<Home> {
       );
       return;
     }
-    if (!demo && widget.cabinetId != 'demo02') {
+    if (!demo && !isSimulation(widget.cabinetId)) {
       final confirm = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
@@ -980,7 +953,14 @@ class _HomeState extends State<Home> {
       if (confirm != true || !mounted) return;
     }
     try {
-      if (!demo && kIsWeb) {
+      if (widget.cabinetId?.startsWith('sim_') == true) {
+        await task(
+          'simSave',
+          device: widget.cabinetId!,
+          base: base,
+          items: result.map((d) => d.toMap()).toList(),
+        );
+      } else if (!demo && kIsWeb) {
         await doc.collection('requests').doc('schedule').set({
           'uid': FirebaseAuth.instance.currentUser!.uid,
           'sent': FieldValue.serverTimestamp(),
@@ -996,8 +976,8 @@ class _HomeState extends State<Home> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              demo
-                  ? 'Đã lưu lịch mẫu trong phiên này.'
+              demo || widget.cabinetId?.startsWith('sim_') == true
+                  ? 'Đã lưu lịch mô phỏng.'
                   : 'Đã gửi yêu cầu. Xem trạng thái trong Lịch.',
             ),
           ),

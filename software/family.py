@@ -1,3 +1,5 @@
+import os
+from runtime_config import LOCAL_KEYS
 import json
 import unicodedata
 import re
@@ -7,7 +9,7 @@ from urllib.parse import urlparse
 from pywebpush import webpush
 from firebase_admin import firestore
 
-KEY = Path("C:/dev/firebase-secrets/webpush.pem")
+KEY = Path(os.getenv('VAPID_PRIVATE_KEY') or LOCAL_KEYS/'webpush.pem')
 
 
 def lcd_name(text):
@@ -58,7 +60,7 @@ def notify(db, device, text):
             if url.scheme!="https" or url.netloc!="web.push.apple.com":
                 continue
             webpush(subscription_info=sub,data=device+" · "+text,vapid_private_key=str(KEY),
-                    vapid_claims={"sub":"https://smart-medicine-cabinet-eaca1.web.app"},timeout=8,ttl=600)
+                    vapid_claims={"sub":os.getenv('VAPID_SUBJECT') or f'https://{db.project}.web.app'},timeout=8,ttl=600)
         except Exception as exc:
             print("Push failed:",type(exc).__name__)
 

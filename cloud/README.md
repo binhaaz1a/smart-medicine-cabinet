@@ -1,3 +1,5 @@
+> Bản Flutter Web hiện tại dùng Python và Firestore. Xem [hướng dẫn bàn giao](../README.md) trước. Nội dung dưới đây mô tả các phiên bản cũ.
+
 # Đồng bộ đám mây
 
 Luồng dự kiến gồm ESP32 ↔ MQTT ↔ gateway Python ↔ Firestore ↔ ứng dụng Flutter. Dịch vụ nhận diện vẫn chạy trên laptop. Gateway cần laptop và broker hoạt động để đồng bộ.

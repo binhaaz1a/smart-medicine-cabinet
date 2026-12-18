@@ -1,3 +1,6 @@
+import os
+from dotenv import load_dotenv
+load_dotenv()
 import time
 import paho.mqtt.client as mqtt
 
@@ -11,10 +14,10 @@ def on_message(client, userdata, msg):
     print("Nhận được:", msg.topic, msg.payload.decode())
 
 c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
-c.username_pw_set("medcab", "123456")
+c.username_pw_set(os.environ['MQTT_USER'], os.environ['MQTT_PASS'])
 c.on_connect = on_connect
 c.on_message = on_message
-c.connect("localhost", 1883)
+c.connect(os.getenv('MQTT_HOST','localhost'), int(os.getenv('MQTT_PORT','1883')))
 c.loop_start()
 time.sleep(3)
 c.loop_stop()
